@@ -34,8 +34,9 @@ Generate `items.js` from a mod checkout with `generate_items_js.py`, generate
 `resources/gfx/items` folders into the local preview, assemble it as the Pages
 workflow does, run `node prerender.cjs <folder>` once on that fresh folder, and
 serve it over HTTP from the site's root. Check that every generated page uses
-root-relative local URLs, that their targets exist and that its versioned runtime
-loads text/data with the UI in one request:
+root-relative local URLs, that their targets exist, that embedded mod sprites
+match the published PNGs, and that each versioned runtime loads text/data with
+the UI in one request:
 
 ```sh
 node tests/crawler.cjs build
