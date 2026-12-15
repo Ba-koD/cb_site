@@ -1,9 +1,8 @@
 // Conch's Blessing item codex.
 // Wide screens: hovering an icon previews it in the side panel and clicking pins it.
 // Narrow screens: tapping an icon opens the detail sheet. #ITEM_KEY links open an item.
-'use strict';
-
 (() => {
+    'use strict';
     const SUPPORTED_LANGUAGES = ['kr', 'en'];
     const LANGUAGE_STORAGE_KEY = 'conch_blessing_language';
     const LANGUAGE_HINT_STORAGE_KEY = 'conch_blessing_language_hint';
@@ -97,9 +96,9 @@
     // Every item also has its own page (items/<slug>/, English under en/), written by
     // prerender.cjs so search engines can read it without running this script.
     const itemSlug = key => String(key).toLowerCase().replace(/_/g, '-');
-    const itemHref = (key, language = lang()) => `${language === 'en' ? 'en/' : ''}items/${itemSlug(key)}/`;
-    // The home page in a language, relative to the site root (pages under en/ set <base>).
-    const homeHref = (language = lang()) => (language === 'en' ? 'en/' : './');
+    const itemHref = (key, language = lang()) => `/${language === 'en' ? 'en/' : ''}items/${itemSlug(key)}/`;
+    // Root-relative links work even when a crawler ignores <base> on a nested page.
+    const homeHref = (language = lang()) => (language === 'en' ? '/en/' : '/');
     // This page in another language, keeping an open item's #KEY.
     const languageUrl = language => new URL(`${PAGE.pageItem ? itemHref(PAGE.pageItem, language) : homeHref(language)}${location.hash}`, document.baseURI).href;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,9 +129,16 @@
     // In game an item plays its own presentation if it has one, else its flag's
     // default animation; only its own presentation counts for the filter.
     const hasOwnFx = item => item.fx === 'applied';
-    // A missing sprite (work-in-progress items have none yet) becomes the name's first letter.
-    const sprite = (item, size, alt = '') =>
-        `<img class="sprite${item.spriteFrame ? ' sprite-strip' : ''}" src="${escapeHtml(item.gfx || `resources/gfx/items/collectibles/${item.key.toLowerCase()}.png`)}" alt="${escapeHtml(alt)}" width="${size}" height="${size}" loading="lazy" decoding="async" data-initial="${escapeHtml(Array.from(itemName(item))[0] || '?')}">`;
+    // Missing WIP art is known during generation: render the same fallback without an HTTP 404.
+    const sprite = (item, size, alt = '') => {
+        const initial = escapeHtml(Array.from(itemName(item))[0] || '?');
+        if (isWip(item) && !item.gfx) {
+            return `<span class="sprite-fallback" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.5)}px">${initial}</span>`;
+        }
+        // Sprite paths from either registry are local to the site, not the current page.
+        const gfx = item.gfx || `resources/gfx/items/collectibles/${item.key.toLowerCase()}.png`;
+        return `<img class="sprite${item.spriteFrame ? ' sprite-strip' : ''}" src="/${escapeHtml(gfx.replace(/^\/+/, ''))}" alt="${escapeHtml(alt)}" width="${size}" height="${size}" loading="lazy" decoding="async" data-initial="${initial}">`;
+    };
     document.addEventListener('error', event => {
         const img = event.target;
         if (!(img instanceof HTMLImageElement) || !img.classList.contains('sprite')) return;
@@ -624,7 +630,7 @@
         }).join('');
         const fullText = lang() === 'en' ? 'en/llms-full.txt' : 'llms-full.txt';
         return `<details class="catalog"${open ? ' open' : ''}><summary>${escapeHtml(t('catalogTitle'))}</summary>`
-            + `<p class="catalog-note">${escapeHtml(t('catalogNote'))} <a href="${fullText}">${fullText}</a></p>${sections}</details>`;
+            + `<p class="catalog-note">${escapeHtml(t('catalogNote'))} <a href="/${fullText}">${fullText}</a></p>${sections}</details>`;
     }
 
     // Item pages carry their own item instead, so 42 pages do not repeat the whole list.
