@@ -26,6 +26,13 @@
     };
 
     // ---------- data ----------
+    // Prerender supplies the optimized mod sprites. On a built page, reuse the same
+    // data URLs already in the static grid instead of duplicating them in the runtime.
+    const INLINE_SPRITES = window.CB_INLINE_SPRITES || Object.fromEntries(
+        [...document.querySelectorAll('#groups img[data-image-path]')]
+            .map(img => [img.getAttribute('data-image-path'), img.getAttribute('src')])
+            .filter(([, src]) => src && src.startsWith('data:image/png;base64,'))
+    );
     const RAW = (typeof items !== 'undefined' && items) || {};
     const ITEMS = Object.entries(RAW).map(([key, data]) => ({ key, ...data }));
     const BY_KEY = Object.fromEntries(ITEMS.map(item => [item.key, item]));
@@ -137,7 +144,9 @@
         }
         // Sprite paths from either registry are local to the site, not the current page.
         const gfx = item.gfx || `resources/gfx/items/collectibles/${item.key.toLowerCase()}.png`;
-        return `<img class="sprite${item.spriteFrame ? ' sprite-strip' : ''}" src="/${escapeHtml(gfx.replace(/^\/+/, ''))}" alt="${escapeHtml(alt)}" width="${size}" height="${size}" loading="lazy" decoding="async" data-initial="${initial}">`;
+        const rootPath = '/' + gfx.replace(/^\/+/, '');
+        const src = INLINE_SPRITES[rootPath] || rootPath;
+        return `<img class="sprite${item.spriteFrame ? ' sprite-strip' : ''}" src="${escapeHtml(src)}" data-image-path="${escapeHtml(rootPath)}" alt="${escapeHtml(alt)}" width="${size}" height="${size}" loading="lazy" decoding="async" data-initial="${initial}">`;
     };
     document.addEventListener('error', event => {
         const img = event.target;
@@ -342,24 +351,22 @@
         document.getElementById('filterToggle').setAttribute('aria-expanded', String(open));
     }
 
-    // Tiles are buttons here; the prerendered pages make them links to the item pages
-    // so crawlers that never run this script can still follow them.
-    function groupsHtml(links) {
+    // Keep real links in both static and rendered HTML so all crawlers can discover
+    // the item pages. Plain clicks retain the in-place preview/pin/sheet interaction.
+    function groupsHtml() {
         return GROUPS.map(group => {
             const list = ITEMS.filter(group.test);
             if (!list.length) return '';
             const tiles = list.map(item => {
                 const label = itemName(item);
-                const open = links ? `<a class="tile` : `<button type="button" class="tile`;
-                const target = links ? ` href="${escapeHtml(itemHref(item.key))}"` : '';
-                return `${open}${isWip(item) ? ' wip' : ''}${item.flag ? ' has-flag' : ''}"${target} data-key="${escapeHtml(item.key)}" style="--flag:${flagColor(item.flag)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${sprite(item, 64, links ? label : '')}${isWip(item) ? '<span class="wip-mark">WIP</span>' : ''}${links ? '</a>' : '</button>'}`;
+                return `<a class="tile${isWip(item) ? ' wip' : ''}${item.flag ? ' has-flag' : ''}" href="${escapeHtml(itemHref(item.key))}" data-key="${escapeHtml(item.key)}" style="--flag:${flagColor(item.flag)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${sprite(item, 64, label)}${isWip(item) ? '<span class="wip-mark">WIP</span>' : ''}</a>`;
             }).join('');
             return `<section class="group" data-group="${group.id}"><h2 class="group-title">${escapeHtml(t(group.text))} <span>${list.length}</span></h2><div class="icons">${tiles}</div></section>`;
         }).join('');
     }
 
     function renderGroups() {
-        document.getElementById('groups').innerHTML = groupsHtml(false);
+        document.getElementById('groups').innerHTML = groupsHtml();
         updateFilters();
         markCurrent();
     }
@@ -817,7 +824,8 @@
         const groups = document.getElementById('groups');
         groups.addEventListener('click', event => {
             const tile = event.target.closest('.tile');
-            if (!tile) return;
+            if (!tile || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
             if (WIDE.matches && state.pinned === tile.dataset.key) {
                 state.pinned = null;
                 state.preview = tile.dataset.key;
@@ -826,6 +834,13 @@
                 markCurrent();
                 updateTitle();
             } else select(tile.dataset.key);
+        });
+        // Preserve Space activation from the former button-based tiles.
+        groups.addEventListener('keydown', event => {
+            const tile = event.target.closest('.tile');
+            if (!tile || event.key !== ' ' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (!event.repeat) tile.click();
         });
         groups.addEventListener('mouseover', event => {
             if (!WIDE.matches || !HOVER.matches || state.pinned) return;
