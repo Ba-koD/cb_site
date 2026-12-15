@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 (async () => {
-    const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+    const browser = await chromium.launch({ headless: true, channel: process.env.CI ? undefined : 'chrome' });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -44,7 +44,7 @@ const fs = require('node:fs');
         assert.equal(result.matches.length, 1, 'Korean item name did not filter exactly');
         assert.ok(result.matches[0].includes(result.target));
         assert.equal(result.last, true, 'synergies are not the last detail section');
-        assert.equal(result.img, 'assets/vanilla/collectibles/123.png');
+        assert.equal(result.img, '/assets/vanilla/collectibles/123.png');
         console.log(`PASS ${container}: Korean composition, stable input/focus/caret, bottom section, vanilla sprite`);
     }
 
@@ -98,7 +98,7 @@ const fs = require('node:fs');
     assert.deepEqual(failedImages, [], 'referenced image failed to load');
     console.log(`PASS ${coverage.references} generated synergy references have images`);
     await page.evaluate(() => window.ConchBlessing.select('LIVE_EYE'));
-    assert.ok(await page.locator('#detailPanel .path img[src="assets/vanilla/collectibles/373.png"]').count());
+    assert.ok(await page.locator('#detailPanel .path img[src="/assets/vanilla/collectibles/373.png"]').count());
     assert.ok(await page.locator('#detailPanel .path img[src*="live_eye.png"]').count());
     const originName = await page.evaluate(() => window.VANILLA_ITEMS['C:373'].names.kr);
     await page.locator('#searchInput').fill(originName);
@@ -165,7 +165,7 @@ const fs = require('node:fs');
     assert.ok(rune.obtain.includes('새로 추가된 룬'), 'missing the added-rune note');
     assert.equal(rune.upgrade, false, 'a rune is not a Magic Conch upgrade');
     assert.equal(rune.effects, 3);
-    assert.equal(rune.img, 'resources/gfx/items/pockets/thurisaz.png');
+    assert.equal(rune.img, '/resources/gfx/items/pockets/thurisaz.png');
     await page.locator('#searchInput').fill('투리사즈');
     assert.equal(await page.locator('.tile[data-key="THURISAZ"]').evaluate(node => node.classList.contains('dim')), false);
     await page.locator('#searchInput').fill('');
@@ -371,8 +371,8 @@ const fs = require('node:fs');
     const raw = await (await seoPage.request.get(`${base}items/kronos/`)).text();
     assert.ok(raw.includes('<link rel="canonical" href="https://') && raw.includes('/items/kronos/"'), 'canonical link');
     assert.ok(raw.includes('<html lang="ko" data-page-lang="kr" data-page-item="KRONOS">'));
-    assert.ok(raw.includes('<h1>크로노스</h1>') && raw.includes('href="items/live-eye/"'), 'item detail (as the h1) and tile links in the HTML');
-    assert.ok(!raw.includes('brand-title') && raw.includes('<a class="brand" href="./">'), "an item page's h1 is its item, not the logo");
+    assert.ok(raw.includes('<h1>크로노스</h1>') && raw.includes('href="/items/live-eye/"'), 'item detail (as the h1) and tile links in the HTML');
+    assert.ok(!raw.includes('brand-title') && raw.includes('<a class="brand" href="/">'), "an item page's h1 is its item, not the logo");
     await seoPage.goto(`${base}items/kronos/`, { waitUntil: 'networkidle' });
     assert.equal(await seoPage.title(), '크로노스 (Kronos) | 소라고둥의 축복 도감');
     assert.equal(await seoPage.locator('#detailPanel h1').textContent(), '크로노스');
@@ -394,7 +394,7 @@ const fs = require('node:fs');
     await seoPage.setViewportSize({ width: 1280, height: 900 });
     // English item pages lead to English pages only: the logo, the tabs and the breadcrumb's home.
     const rawEnglish = await (await seoPage.request.get(`${base}en/items/f-minus/`)).text();
-    assert.ok(rawEnglish.includes('<a class="brand" href="en/">') && rawEnglish.includes('<a class="tab" href="en/#fx"'), 'English logo and tab links');
+    assert.ok(rawEnglish.includes('<a class="brand" href="/en/">') && rawEnglish.includes('<a class="tab" href="/en/#fx"'), 'English logo and tab links');
     assert.ok(/"position":1,"name":"Conch's Blessing Codex","item":"https:\/\/[^"]+\/en\/"/.test(rawEnglish), 'English breadcrumb starts at en/');
     // F - reads the same in both languages, so no other name follows it.
     assert.ok(rawEnglish.includes('<meta name="description" content="F -: Trinket item in Conch&#39;s Blessing, a Binding of Isaac mod. “'),
@@ -403,7 +403,7 @@ const fs = require('node:fs');
     assert.equal(await seoPage.locator('#detailPanel h1').textContent(), 'F -');
     assert.equal(await seoPage.title(), "F - | Conch's Blessing Codex");
     const evolution = seoPage.locator('#detailPanel a.link[data-goto="C_MINUS"]').first();
-    assert.equal(await evolution.getAttribute('href'), 'en/items/c-minus/');
+    assert.equal(await evolution.getAttribute('href'), '/en/items/c-minus/');
     await evolution.click();
     assert.equal(await seoPage.locator('#detailPanel h2').textContent(), 'C -', 'a plain click selects in place');
     assert.ok((await seoPage.title()).startsWith('C - | Conch'));
@@ -434,10 +434,10 @@ const fs = require('node:fs');
     }
     assert.ok(raws.kr.includes('"@type":"WebSite","name":"소라고둥의 축복","alternateName":["Conch\'s Blessing","소라고둥의 축복 공식 도감"]'), 'WebSite names on /');
     assert.ok(!raws.en.includes('"@type":"WebSite"'), 'no WebSite markup on en/');
-    assert.ok(raws.kr.includes('<h1 class="brand-title"><a class="brand" href="./">'), 'the logo is the h1 of /');
-    assert.ok(raws.en.includes('<h1 class="brand-title"><a class="brand" href="en/">'), 'the logo is the h1 of en/ and leads to en/');
-    assert.ok(raws.en.includes('class="tile') && raws.en.includes('href="en/items/live-eye/"'), 'English tiles');
-    assert.ok(raws.en.includes('class="catalog-name" href="en/items/kronos/"') && raws.en.includes('href="en/llms-full.txt"'), 'English text list');
+    assert.ok(raws.kr.includes('<h1 class="brand-title"><a class="brand" href="/">'), 'the logo is the h1 of /');
+    assert.ok(raws.en.includes('<h1 class="brand-title"><a class="brand" href="/en/">'), 'the logo is the h1 of en/ and leads to en/');
+    assert.ok(raws.en.includes('class="tile') && raws.en.includes('href="/en/items/live-eye/"'), 'English tiles');
+    assert.ok(raws.en.includes('class="catalog-name" href="/en/items/kronos/"') && raws.en.includes('href="/en/llms-full.txt"'), 'English text list');
     const sitemapXml = await (await seoPage.request.get(`${base}sitemap.xml`)).text();
     assert.ok(sitemapXml.includes(`<loc>${origin}/</loc>`) && sitemapXml.includes(`<loc>${origin}/en/</loc>`), 'both home pages in the sitemap');
     assert.ok(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(sitemapXml), 'sitemap lastmod');
