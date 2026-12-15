@@ -61,6 +61,7 @@ if (!/^https:\/\/[^/]+$/.test(ORIGIN)) fail(`seo.json origin must be like https:
 const frameStub = { dataset: { src: '/upgrade-player.html' } };
 const sandbox = {
     CB_PRERENDER: {},
+    CB_INLINE_SPRITES: Object.create(null),
     console,
     navigator: { languages: ['ko-KR'], language: 'ko-KR' },
     matchMedia: () => ({ matches: true, addEventListener() {} }),
@@ -85,6 +86,30 @@ vm.runInContext(runtime, sandbox, { filename: 'site-runtime.js' });
 const codex = sandbox.CB_PRERENDER;
 if (typeof codex.detailHtml !== 'function') fail('script.js did not hand over its render functions');
 if (!codex.ITEMS.length) fail('items.js has no items');
+
+// The Googlebot mobile render has failed to fetch dozens of tiny mod sprites despite
+// their files being present. Embed only optimized, local mod PNGs, not the vanilla
+// catalog or large images. Limit HTML growth; larger files remain independently
+// cacheable. The original PNGs remain published (e.g. as og:image).
+const INLINE_MAX_FILE = 8 * 1024;
+const INLINE_MAX_TOTAL = 128 * 1024;
+const candidates = new Map();
+for (const item of codex.ITEMS) {
+    if (!item.gfx) continue;
+    const rootPath = '/' + item.gfx.replace(/^\/+/, '');
+    if (!/^\/resources\/gfx\/items\/(collectibles|trinkets|pockets)\/[^/\\]+\.png$/i.test(rootPath)) continue;
+    const file = path.join(SITE, rootPath.slice(1));
+    if (!fs.existsSync(file)) continue; // the crawler validation catches missing published art
+    const size = fs.statSync(file).size;
+    if (size <= INLINE_MAX_FILE) candidates.set(rootPath, { file, size });
+}
+let inlineBytes = 0;
+for (const [rootPath, { file, size }] of [...candidates].sort((a, b) => a[1].size - b[1].size || a[0].localeCompare(b[0]))) {
+    if (inlineBytes + size > INLINE_MAX_TOTAL) continue;
+    sandbox.CB_INLINE_SPRITES[rootPath] = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
+    inlineBytes += size;
+}
+console.log(`prerender: ${Object.keys(sandbox.CB_INLINE_SPRITES).length} optimized mod sprites embedded (${inlineBytes} PNG bytes, ${Math.ceil(inlineBytes * 4 / 3)} estimated base64 bytes per grid)`);
 
 // ---------- helpers ----------
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -208,7 +233,7 @@ function renderPage(page) {
         `$1${escapeHtml(t('autoDetect', { lang: page.language === 'kr' ? '한국어' : 'English' }))}$2`, 'auto language option');
     const counted = codex.ITEMS.filter(indexable).length;
     html = replaceOnce(html, /(<p class="count" id="resultCount"[^>]*>)(<\/p>)/, `$1${escapeHtml(t('itemCount', { n: counted }))}$2`, 'result count');
-    html = replaceOnce(html, /(<div id="groups">)(<\/div>)/, () => `<div id="groups">${codex.groupsHtml(true)}</div>`, 'item groups');
+    html = replaceOnce(html, /(<div id="groups">)(<\/div>)/, () => `<div id="groups">${codex.groupsHtml()}</div>`, 'item groups');
     html = replaceOnce(html, /(<div class="flags" id="flagChips" role="group">)(<\/div>)/, (_, open, close) => `${open}${codex.flagsHtml()}${close}`, 'flag chips');
     const shown = page.item || codex.ITEMS.find(item => item.key === codex.defaultKey());
     // An item page's own item is its h1; narrow screens show it at the top of the page.

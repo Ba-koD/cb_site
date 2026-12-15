@@ -215,7 +215,7 @@ img.sprite { image-rendering: pixelated; image-rendering: crisp-edges; }
     transition: transform .12s ease, border-color .12s ease, background-color .12s ease, opacity .15s ease;
 }
 .tile img { width: var(--sprite); height: var(--sprite); }
-a.tile { color: inherit; text-decoration: none; } /* prerendered pages' tiles are links */
+a.tile { color: inherit; text-decoration: none; } /* tiles keep the same link targets before and after the runtime starts */
 /* The Magic Conch answer is a small dot on the tile's corner, clear of the sprite. */
 .tile.has-flag::after {
     content: ""; position: absolute; left: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%;
