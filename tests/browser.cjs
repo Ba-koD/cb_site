@@ -99,7 +99,7 @@ const fs = require('node:fs');
     console.log(`PASS ${coverage.references} generated synergy references have images`);
     await page.evaluate(() => window.ConchBlessing.select('LIVE_EYE'));
     assert.ok(await page.locator('#detailPanel .path img[src="/assets/vanilla/collectibles/373.png"]').count());
-    assert.ok(await page.locator('#detailPanel .path img[src*="live_eye.png"]').count());
+    assert.ok(await page.locator('#detailPanel .path img[data-image-path*="live_eye.png"]').count());
     const originName = await page.evaluate(() => window.VANILLA_ITEMS['C:373'].names.kr);
     await page.locator('#searchInput').fill(originName);
     assert.equal(await page.locator('.tile[data-key="LIVE_EYE"]').evaluate(node => node.classList.contains('dim')), false);
@@ -157,7 +157,8 @@ const fs = require('node:fs');
         obtain: document.querySelector('#detailPanel .d-obtain')?.textContent || '',
         upgrade: Boolean(document.querySelector('#detailPanel .d-upgrade')),
         effects: document.querySelectorAll('#detailPanel .d-effects li').length,
-        img: document.querySelector('#detailPanel .d-icon img')?.getAttribute('src'),
+        img: document.querySelector('#detailPanel .d-icon img')?.getAttribute('data-image-path'),
+        inline: document.querySelector('#detailPanel .d-icon img')?.getAttribute('src')?.startsWith('data:image/png;base64,'),
         loaded: document.querySelector('#detailPanel .d-icon img')?.naturalWidth
     }));
     assert.equal(rune.group, 'pockets', 'the rune is not in the rune group');
@@ -166,6 +167,7 @@ const fs = require('node:fs');
     assert.equal(rune.upgrade, false, 'a rune is not a Magic Conch upgrade');
     assert.equal(rune.effects, 3);
     assert.equal(rune.img, '/resources/gfx/items/pockets/thurisaz.png');
+    assert.equal(rune.inline, true, 'small mod sprite is reused inline in dynamic details');
     await page.locator('#searchInput').fill('투리사즈');
     assert.equal(await page.locator('.tile[data-key="THURISAZ"]').evaluate(node => node.classList.contains('dim')), false);
     await page.locator('#searchInput').fill('');
@@ -376,6 +378,14 @@ const fs = require('node:fs');
     await seoPage.goto(`${base}items/kronos/`, { waitUntil: 'networkidle' });
     assert.equal(await seoPage.title(), '크로노스 (Kronos) | 소라고둥의 축복 도감');
     assert.equal(await seoPage.locator('#detailPanel h1').textContent(), '크로노스');
+    const tileLinks = await seoPage.locator('#groups .tile').evaluateAll(tiles => tiles.map(tile => ({
+        href: tile.getAttribute('href'), key: tile.dataset.key, tag: tile.tagName, img: tile.querySelector('img')?.getAttribute('src')
+    })));
+    assert.ok(tileLinks.length > 0 && tileLinks.every(tile => tile.tag === 'A' &&
+        tile.href === '/items/' + tile.key.toLowerCase().replace(/_/g, '-') + '/'), 'rendered Korean tiles retain real links');
+    const trainingTile = tileLinks.find(tile => tile.key === 'POWER_TRAINING');
+    assert.ok(trainingTile?.img?.startsWith('data:image/png;base64,'), 'small optimized sprite stays embedded after rendering');
+    console.log('PASS item links remain crawlable after JavaScript; mod sprites reuse static embedded data');
     assert.equal(new URL(seoPage.url()).pathname, '/items/kronos/', 'opening the page item keeps the address');
     // Phone width (how search engines read pages): the item is the top of the page,
     // visible without the sheet, and the title stays the item's.
@@ -404,6 +414,7 @@ const fs = require('node:fs');
     await seoPage.goto(`${base}en/items/f-minus/`, { waitUntil: 'networkidle' });
     assert.equal(await seoPage.locator('#detailPanel h1').textContent(), 'F -');
     assert.equal(await seoPage.title(), "F - | Conch's Blessing Codex");
+    assert.equal(await seoPage.locator('#groups .tile[data-key="LIVE_EYE"]').getAttribute('href'), '/en/items/live-eye/');
     const evolution = seoPage.locator('#detailPanel a.link[data-goto="C_MINUS"]').first();
     assert.equal(await evolution.getAttribute('href'), '/en/items/c-minus/');
     await evolution.click();
