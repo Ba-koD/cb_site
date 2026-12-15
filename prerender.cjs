@@ -58,7 +58,7 @@ function fail(message) {
 if (!/^https:\/\/[^/]+$/.test(ORIGIN)) fail(`seo.json origin must be like https://example.com, got "${config.origin}"`);
 
 // ---------- the codex, in a sandbox ----------
-const frameStub = { dataset: { src: 'upgrade-player.html' } };
+const frameStub = { dataset: { src: '/upgrade-player.html' } };
 const sandbox = {
     CB_PRERENDER: {},
     console,
@@ -74,11 +74,14 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const file of ['texts.js', 'items.js', 'itemmap.js', 'vanilla_items.js', 'script.js']) {
+// Publish the same ordered source as one classic script. A missing individual
+// data/text request must never leave the page partially initialized.
+const runtime = ['texts.js', 'items.js', 'itemmap.js', 'vanilla_items.js', 'script.js'].map(file => {
     const source = path.join(SITE, file);
     if (!fs.existsSync(source)) fail(`missing ${source}; assemble the site first`);
-    vm.runInContext(fs.readFileSync(source, 'utf8'), sandbox, { filename: file });
-}
+    return fs.readFileSync(source, 'utf8');
+}).join('\n;\n');
+vm.runInContext(runtime, sandbox, { filename: 'site-runtime.js' });
 const codex = sandbox.CB_PRERENDER;
 if (typeof codex.detailHtml !== 'function') fail('script.js did not hand over its render functions');
 if (!codex.ITEMS.length) fail('items.js has no items');
@@ -164,9 +167,15 @@ function replaceOnce(html, pattern, replacement, what) {
 }
 
 const TEMPLATE = (() => {
-    const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+    let html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
     if (html.includes('data-page-item') || html.includes('rel="canonical"')) fail('index.html is already prerendered; assemble a fresh site folder');
     if (html.includes('__BUILD__')) fail('index.html still has a __BUILD__ placeholder');
+    // The unbuilt template is still usable with separate scripts for local editing.
+    // Built pages always use the exact same versioned bundle, with text/data first.
+    html = replaceOnce(html,
+        /<script src="\/texts\.js\?v=([^"]+)"><\/script>\s*<script src="\/items\.js\?v=\1"><\/script>\s*<script src="\/itemmap\.js\?v=\1"><\/script>\s*<script src="\/vanilla_items\.js\?v=\1"><\/script>\s*<script src="\/script\.js\?v=\1"><\/script>/,
+        (_, version) => `<script src="/site-runtime.js?v=${version}"></script>`, 'ordered versioned scripts');
+    fs.writeFileSync(path.join(SITE, 'site-runtime.js'), runtime, 'utf8');
     const start = html.indexOf(SEO_START), end = html.indexOf(SEO_END);
     if (start < 0 || end < start) fail('index.html lost its <!-- seo --> block markers');
     return { before: html.slice(0, start), after: html.slice(end + SEO_END.length) };

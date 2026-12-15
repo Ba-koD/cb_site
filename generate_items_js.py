@@ -1011,9 +1011,11 @@ const items = {
         descriptions: {json.dumps(item_info['descriptions'], ensure_ascii=False)},
         eids: {json.dumps(item_info['eids'], ensure_ascii=False)}"""
         elif is_working_now:
-            # WorkingNow 아이템은 names, descriptions, eids, gfx, workingnowflag만 출력
+            # 작업 중인 아이템은 실제 이미지가 있을 때만 주소를 내보낸다.
+            # 없는 이미지는 도감에서 첫 글자로 표시하고 크롤러의 404 요청을 피한다.
+            wip_gfx = f"resources/gfx/items/collectibles/{item_key.lower()}.png"
             js_content += f"""    {item_key}: {{
-        gfx: "resources/gfx/items/collectibles/{item_key.lower()}.png",
+        gfx: {json.dumps(wip_gfx if os.path.isfile(wip_gfx) else None)},
         workingnowflag: true,
         names: {json.dumps(item_info['names'], ensure_ascii=False)},
         descriptions: {json.dumps(item_info['descriptions'], ensure_ascii=False)},
