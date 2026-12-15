@@ -2,6 +2,8 @@ name: Build and Deploy Pages
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   repository_dispatch:
     types: [conch_blessing_updated]
 
@@ -145,12 +147,12 @@ jobs:
           need en/index.html "<link rel=\"alternate\" hreflang=\"ko\" href=\"$ORIGIN/\">"
           need en/index.html "<link rel=\"alternate\" hreflang=\"en\" href=\"$ORIGIN/en/\">"
           need en/index.html "<link rel=\"alternate\" hreflang=\"x-default\" href=\"$ORIGIN/en/\">"
-          need en/index.html '<a class="brand" href="en/">'
+          need en/index.html '<a class="brand" href="/en/">'
           need en/items/kronos/index.html "\"position\":1,\"name\":\"Conch's Blessing Codex\",\"item\":\"$ORIGIN/en/\""
           need sitemap.xml "<loc>$ORIGIN/en/</loc>"
           # 메인의 글 목록이 첫 아이템만이 아니라 다른 아이템의 효과도 담고, 영어 메인은 영어 아이템 페이지로 잇는지
-          need index.html 'class="catalog-name" href="items/kronos/"'
-          need en/index.html 'class="catalog-name" href="en/items/kronos/"'
+          need index.html 'class="catalog-name" href="/items/kronos/"'
+          need en/index.html 'class="catalog-name" href="/en/items/kronos/"'
           need llms-full.txt 'items/kronos/'
           if [ -n "$KEY" ]; then need "$KEY.txt" "$KEY"; fi
           # 대입문으로 따로 만들어야 실패할 때 단계가 멈춘다 (echo "$(...)" 안의 실패는 묻힌다).
@@ -162,15 +164,37 @@ jobs:
             echo "origin=$ORIGIN"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check crawler-facing URLs and runtime
+        run: |
+          node --check build/site-runtime.js
+          node tests/crawler.cjs build
+
+      - name: Browser regression tests (pull requests)
+        if: github.event_name == 'pull_request'
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8766 --directory build > /tmp/cb_site_http.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER"' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:8766/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/browser.cjs http://127.0.0.1:8766/
+
       - name: Configure Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
