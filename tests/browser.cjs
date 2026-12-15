@@ -390,6 +390,8 @@ const fs = require('node:fs');
     await seoPage.locator('.tile[data-key="LIVE_EYE"]').click();
     assert.equal(await seoPage.locator('#dialogBody h2').textContent(), '살아있는 눈', 'other items open in the sheet');
     await seoPage.locator('#dialogClose').click();
+    // HTMLDialogElement.close() queues its close event; wait for the handler to restore the title and URL.
+    await seoPage.waitForFunction(() => !document.getElementById('detailDialog').open && !location.hash && document.title === '크로노스 (Kronos) | 소라고둥의 축복 도감');
     assert.equal(await seoPage.title(), '크로노스 (Kronos) | 소라고둥의 축복 도감', 'closing the sheet returns to the page item');
     await seoPage.setViewportSize({ width: 1280, height: 900 });
     // English item pages lead to English pages only: the logo, the tabs and the breadcrumb's home.
